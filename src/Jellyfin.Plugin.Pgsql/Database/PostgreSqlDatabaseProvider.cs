@@ -86,7 +86,7 @@ public sealed partial class PostgreSqlDatabaseProvider : IJellyfinDatabaseProvid
         _connection = connection;
         options.UseNpgsql(
             connection.ConnectionString,
-            npgsql => npgsql.MigrationsAssembly(typeof(PostgreSqlDatabaseProvider).Assembly.GetName().Name));
+            npgsql => npgsql.MigrationsAssembly(typeof(PostgreSqlDatabaseProvider).Assembly));
         options.AddInterceptors(_restoreCompletion);
         ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new CaseInsensitiveLikeExtension());
 
@@ -114,8 +114,7 @@ public sealed partial class PostgreSqlDatabaseProvider : IJellyfinDatabaseProvid
         var context = await CreateContextAsync(cancellationToken).ConfigureAwait(false);
         await using (context.ConfigureAwait(false))
         {
-            // VACUUM cannot run inside a transaction block; ExecuteSqlRaw does not open one. Its duration grows
-            // with the database, so the command timeout is disabled and the cancellation token governs instead.
+            // VACUUM cannot run in a transaction (ExecuteSqlRaw opens none); its duration is bounded by the token, not a timeout.
             context.Database.SetCommandTimeout(TimeSpan.Zero);
             await context.Database.ExecuteSqlRawAsync("VACUUM ANALYZE", cancellationToken).ConfigureAwait(false);
         }
@@ -144,10 +143,8 @@ public sealed partial class PostgreSqlDatabaseProvider : IJellyfinDatabaseProvid
     }
 
     /// <summary>
-    /// Backs the database up inside the server by cloning it with <c>CREATE DATABASE … TEMPLATE</c> into
-    /// <c>&lt;db&gt;_backup_&lt;key&gt;</c>. No file is written and no PostgreSQL client tool is needed.
-    /// The PostgreSQL role needs the <c>CREATEDB</c> privilege and must own the database (or be a superuser), and no other
-    /// client may be connected to the database: close tools such as pgAdmin first. Other sessions are never ended.
+    /// Clones the database into <c>&lt;db&gt;_backup_&lt;key&gt;</c> on the server. Requires <c>CREATEDB</c>, ownership of the
+    /// database and no other connected client; other sessions are never ended.
     /// </summary>
     /// <param name="cancellationToken">Cancels the backup.</param>
     /// <returns>
@@ -158,10 +155,8 @@ public sealed partial class PostgreSqlDatabaseProvider : IJellyfinDatabaseProvid
         => _backups.BackupAsync(RequireConnection(), cancellationToken);
 
     /// <summary>
-    /// Restores a backup atomically: the backup database is cloned into a new database (the backup stays) which then takes
-    /// over the configured name, while the previous database is kept as <c>&lt;db&gt;_failed_&lt;stamp&gt;</c>. Nothing is dropped.
-    /// The PostgreSQL role needs the <c>CREATEDB</c> privilege, must own the database (or be a superuser) and must be able to
-    /// end other sessions on it.
+    /// Restores a backup atomically, keeping both the backup and the previous database (<c>&lt;db&gt;_failed_&lt;stamp&gt;</c>).
+    /// Requires <c>CREATEDB</c>, ownership of the database and the right to end other sessions on it.
     /// </summary>
     /// <param name="key">A key returned by <see cref="MigrationBackupFast"/>.</param>
     /// <param name="cancellationToken">Cancels the restore before the swap begins.</param>
@@ -219,8 +214,7 @@ public sealed partial class PostgreSqlDatabaseProvider : IJellyfinDatabaseProvid
         var pending = await _restoreCompletion.BeginAsync(dbContext, CancellationToken.None).ConfigureAwait(false);
         try
         {
-            // CASCADE also empties tables that reference the purged ones. SQLite keeps rows of tables the caller did
-            // not list, so those are copied first and put back after the restore has been saved.
+            // CASCADE also empties unlisted tables that SQLite would keep; their rows are put back after the restore.
             var cascaded = CascadeResolver.FindCascaded(dbContext.Model, selected.Distinct().ToList());
             var snapshots = new List<TableSnapshot>();
             foreach (var table in cascaded)

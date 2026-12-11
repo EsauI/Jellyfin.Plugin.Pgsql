@@ -10,21 +10,14 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.Pgsql.Database;
 
 /// <summary>
-/// Completes a restore after the save that follows a purge: puts back the rows the purge emptied without
-/// being asked to, then moves every identity sequence past the highest stored id.
+/// Completes a restore: puts back rows the purge's cascade emptied and moves identity sequences past the stored ids.
 /// </summary>
 /// <remarks>
-/// Jellyfin restores a backup by purging the database and inserting the rows with their original ids in a
-/// single save. PostgreSQL does not advance a sequence for explicit ids, so without the second step the next
-/// insert would reuse an id that already exists. <c>TRUNCATE ... CASCADE</c> also empties tables that the
-/// caller did not list (Jellyfin's table list has no entry for <c>HomeSection</c>); SQLite keeps those rows, so
-/// they are held in memory and inserted again. The state belongs to the purging context only. The purge, the
-/// restore save and the follow-up run in one transaction, committed only when all of them succeeded: the server
-/// never saves the context again after a restore, so a partial result could not be repaired later.
+/// The purge, the restore save and this follow-up run in one transaction, committed only when all succeed.
 /// </remarks>
 internal sealed partial class RestoreCompletionInterceptor(ILogger logger) : SaveChangesInterceptor
 {
-    private const string ResynchronizeSql =
+    internal const string ResynchronizeSql =
         """
         DO $$
         DECLARE
@@ -50,8 +43,7 @@ internal sealed partial class RestoreCompletionInterceptor(ILogger logger) : Sav
     private readonly ConditionalWeakTable<DbContext, PendingRestore> _pending = new();
 
     /// <summary>
-    /// Makes the purge about to run part of a transaction that also covers the next save of
-    /// <paramref name="context"/>: the transaction the caller opened, or one begun here.
+    /// Puts the purge and the next save of <paramref name="context"/> in one transaction (the caller's, or one begun here).
     /// </summary>
     /// <param name="context">The purging context.</param>
     /// <param name="cancellationToken">The cancellation token.</param>

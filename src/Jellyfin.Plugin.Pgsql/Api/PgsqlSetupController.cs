@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Plugin.Pgsql.Setup;
+using Jellyfin.Plugin.Pgsql.SqliteImport;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Controller;
 using Microsoft.AspNetCore.Authorization;
@@ -13,11 +14,12 @@ namespace Jellyfin.Plugin.Pgsql.Api;
 /// The API behind the plugin's configuration page. Administrators only: it rewrites <c>database.xml</c>.
 /// </summary>
 /// <param name="setup">The setup service.</param>
+/// <param name="migration">The SQLite to PostgreSQL migration service.</param>
 /// <param name="systemManager">The system manager used to restart the server.</param>
 [ApiController]
 [Authorize(Policy = Policies.RequiresElevation)]
 [Route("Pgsql")]
-public class PgsqlSetupController(GuidedSetupService setup, ISystemManager systemManager) : ControllerBase
+public class PgsqlSetupController(GuidedSetupService setup, MigrationService migration, ISystemManager systemManager) : ControllerBase
 {
     /// <summary>
     /// Gets the database settings the server currently uses. The password is never returned.
@@ -73,4 +75,23 @@ public class PgsqlSetupController(GuidedSetupService setup, ISystemManager syste
 
         return result;
     }
+
+    /// <summary>
+    /// Starts the migration of the SQLite database into the submitted PostgreSQL database and returns at once.
+    /// </summary>
+    /// <param name="settings">The submitted settings.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Whether the migration started.</returns>
+    [HttpPost("Migrate")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult<MigrationStartResult>> Migrate([FromBody] ConnectionSettings settings, CancellationToken cancellationToken)
+        => await migration.StartAsync(settings, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>
+    /// Gets the state and progress of the migration.
+    /// </summary>
+    /// <returns>The status.</returns>
+    [HttpGet("Migrate/Status")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public ActionResult<MigrationStatus> GetMigrationStatus() => migration.GetStatus();
 }

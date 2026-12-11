@@ -35,6 +35,17 @@
                         <button is="emby-button" type="submit" id="pgsqlApply" class="raised button-submit block"><span>Save &amp; restart</span></button>
                         <button is="emby-button" type="button" id="pgsqlSqlite" class="raised block"><span>Switch back to SQLite</span></button>
                     </div>
+                    <h2>Migrate from SQLite</h2>
+                    <div class="fieldDescription">Copies the current SQLite data into the empty PostgreSQL database above, verifies the row count of every table, then switches Jellyfin to PostgreSQL and restarts it. Jellyfin keeps running on SQLite while the copy runs: changes made between the snapshot and the restart (watch history, new items, users, settings) are lost. If anything fails, Jellyfin stays on SQLite and jellyfin.db is not changed.</div>
+                    <div>
+                        <button is="emby-button" type="button" id="pgsqlMigrate" class="raised block"><span>Migrate to PostgreSQL</span></button>
+                    </div>
+                    <div id="pgsqlMigration" hidden>
+                        <label for="pgsqlMigrationProgress" id="pgsqlMigrationLabel"></label>
+                        <progress id="pgsqlMigrationProgress" style="width: 100%;"></progress>
+                        <p id="pgsqlMigrationStatus" role="status"></p>
+                        <p id="pgsqlMigrationError" style="color: #cc3333; white-space: pre-line;"></p>
+                    </div>
                 </form>
             </div>
         </div>
@@ -43,6 +54,8 @@
                 var page = document.querySelector('#pgsqlConfigPage');
                 var switchBackNotice = '';
                 var loaded = null;
+                var usesPostgreSql = false;
+                var migrationState = 'Idle';
 
                 function el(id) { return page.querySelector('#' + id); }
 
@@ -128,6 +141,8 @@
                             : 'Jellyfin is using ' + s.databaseType + '.';
                         switchBackNotice = s.switchBackNotice || '';
                         el('pgsqlSqlite').disabled = !s.usesPostgreSql || !s.sqliteDatabaseExists;
+                        usesPostgreSql = s.usesPostgreSql;
+                        updateMigrateButton();
                         lines(el('pgsqlWarnings'), s.warnings, '#cc9900');
                         Dashboard.hideLoadingMsg();
                     }, function () {
@@ -158,7 +173,58 @@
                     });
                 }
 
-                page.addEventListener('pageshow', load);
+                var pollInterval = 2000;
+                var pollTimer = null;
+
+                function stopPolling() {
+                    if (pollTimer) {
+                        clearTimeout(pollTimer);
+                        pollTimer = null;
+                    }
+                }
+
+                function updateMigrateButton() {
+                    el('pgsqlMigrate').disabled = usesPostgreSql || migrationState === 'Running' || migrationState === 'Succeeded';
+                }
+
+                function showMigration(s) {
+                    var running = s.state === 'Running';
+                    migrationState = s.state;
+                    updateMigrateButton();
+                    el('pgsqlMigration').hidden = s.state === 'Idle';
+                    var progress = el('pgsqlMigrationProgress');
+                    if (s.tablesTotal > 0) {
+                        progress.max = s.tablesTotal;
+                        progress.value = s.tablesDone;
+                    } else {
+                        progress.removeAttribute('value');
+                    }
+                    el('pgsqlMigrationLabel').textContent = s.tablesTotal > 0
+                        ? 'Tables copied: ' + s.tablesDone + ' of ' + s.tablesTotal
+                        : 'Taking a snapshot of jellyfin.db and creating the schema';
+                    el('pgsqlMigrationStatus').textContent = running
+                        ? (s.currentTable ? 'Copying ' + s.currentTable + ' (' + s.rowsCopied + ' rows so far).' : 'The migration is running.')
+                        : (s.message || '');
+                    el('pgsqlMigrationError').textContent = s.state === 'Failed' ? (s.error || '') : '';
+                }
+
+                function pollMigration() {
+                    stopPolling();
+                    call('GET', 'Migrate/Status').then(function (s) {
+                        showMigration(s);
+                        if (s.state === 'Running') {
+                            pollTimer = setTimeout(pollMigration, pollInterval);
+                        }
+                    }, function () {
+                        el('pgsqlMigrationStatus').textContent = 'The server did not answer. It may be restarting after a successful migration; reload this page in a minute.';
+                    });
+                }
+
+                page.addEventListener('pageshow', function () {
+                    load();
+                    pollMigration();
+                });
+                page.addEventListener('pagehide', stopPolling);
                 ['pgsqlHost', 'pgsqlPort', 'pgsqlUsername'].forEach(function (id) {
                     el(id).addEventListener('input', updatePasswordHint);
                 });
@@ -188,6 +254,26 @@
                         switchBackNotice + ' Jellyfin will restart. Continue?',
                         'Switch back to SQLite',
                         function () { act('SwitchToSqlite'); });
+                });
+
+                el('pgsqlMigrate').addEventListener('click', function () {
+                    confirmAction(
+                        'Jellyfin keeps running on SQLite while its data is copied into this PostgreSQL database. Changes made between the snapshot and the restart are lost. When every table is verified, Jellyfin switches to PostgreSQL and restarts. Continue?',
+                        'Migrate to PostgreSQL',
+                        function () {
+                            Dashboard.showLoadingMsg();
+                            call('POST', 'Migrate', settings()).then(function (r) {
+                                Dashboard.hideLoadingMsg();
+                                if (r.started) {
+                                    pollMigration();
+                                } else {
+                                    Dashboard.alert(r.message);
+                                }
+                            }, function () {
+                                Dashboard.hideLoadingMsg();
+                                Dashboard.alert('The request failed. Check the Jellyfin log.');
+                            });
+                        });
                 });
             })();
         </script>

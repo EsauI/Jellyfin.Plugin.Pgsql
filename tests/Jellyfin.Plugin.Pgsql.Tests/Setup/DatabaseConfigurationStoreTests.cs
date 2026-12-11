@@ -40,6 +40,26 @@ public sealed class DatabaseConfigurationStoreTests : IDisposable
     }
 
     [Fact]
+    public void SqliteDatabasePath_DefaultsToJellyfinDbInTheDataDirectory()
+    {
+        _paths.DataPath.Returns("/data");
+        _manager.GetConfiguration("database").Returns(new DatabaseConfigurationOptions { DatabaseType = "Jellyfin-SQLite" });
+
+        Assert.Equal(Path.Combine("/data", "jellyfin.db"), new DatabaseConfigurationStore(_manager, _paths).SqliteDatabasePath);
+    }
+
+    [Fact]
+    public void SqliteDatabasePath_HonoursThePathOptionOfDatabaseXml_LikeTheSqliteProviderDoes()
+    {
+        _paths.DataPath.Returns("/data");
+        var custom = new CustomDatabaseOptions { PluginName = "x", PluginAssembly = "x", ConnectionString = string.Empty };
+        custom.Options.Add(new CustomDatabaseOption { Key = "Path", Value = "/elsewhere/media.db" });
+        _manager.GetConfiguration("database").Returns(new DatabaseConfigurationOptions { DatabaseType = "Jellyfin-SQLite", CustomProviderOptions = custom });
+
+        Assert.Equal("/elsewhere/media.db", new DatabaseConfigurationStore(_manager, _paths).SqliteDatabasePath);
+    }
+
+    [Fact]
     public void SaveSqlite_WritesSqliteAndKeepsLockingBehavior()
     {
         _manager.GetConfiguration("database").Returns(new DatabaseConfigurationOptions
@@ -90,6 +110,7 @@ public sealed class DatabaseConfigurationStoreTests : IDisposable
     {
         var directory = Directory.CreateTempSubdirectory("jf-store-").FullName;
         _paths.DataPath.Returns(directory);
+        _manager.GetConfiguration("database").Returns(new DatabaseConfigurationOptions { DatabaseType = "Jellyfin-SQLite" });
         var store = new DatabaseConfigurationStore(_manager, _paths);
 
         Assert.False(store.SqliteDatabaseExists);
@@ -102,6 +123,7 @@ public sealed class DatabaseConfigurationStoreTests : IDisposable
     {
         var directory = Directory.CreateTempSubdirectory("jf-store-").FullName;
         _paths.DataPath.Returns(directory);
+        _manager.GetConfiguration("database").Returns(new DatabaseConfigurationOptions { DatabaseType = "Jellyfin-SQLite" });
         var store = new DatabaseConfigurationStore(_manager, _paths);
         Assert.Null(store.SqliteLastModifiedUtc);
 

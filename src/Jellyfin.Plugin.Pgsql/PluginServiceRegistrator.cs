@@ -1,4 +1,5 @@
 using Jellyfin.Plugin.Pgsql.Setup;
+using Jellyfin.Plugin.Pgsql.SqliteImport;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,10 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<IDatabaseConfigurationStore, DatabaseConfigurationStore>();
         serviceCollection.AddSingleton<IConnectionChecker, ConnectionChecker>();
         serviceCollection.AddSingleton<IPluginFolderInspector, PluginFolderInspector>();
+        serviceCollection.AddSingleton<DatabaseSwitchGuard>();
         serviceCollection.AddSingleton<GuidedSetupService>();
+        serviceCollection.AddSingleton<ISqliteMigrationCatalog, HostSqliteMigrationCatalog>();
+        serviceCollection.AddSingleton<ISqliteToPostgreSqlMigrator, SqliteToPostgreSqlMigrator>();
+        serviceCollection.AddSingleton<MigrationService>();
     }
 }

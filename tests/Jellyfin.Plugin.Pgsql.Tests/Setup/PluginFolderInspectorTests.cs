@@ -45,7 +45,7 @@ public sealed class PluginFolderInspectorTests : IDisposable
     {
         Directory.CreateDirectory(Path.Combine(_plugins, "PostgreSQL_1.0.0.0"));
         Directory.CreateDirectory(Path.Combine(_plugins, "PostgreSQL_1.1.0.0"));
-        var service = new GuidedSetupService(Store(), Substitute.For<IConnectionChecker>(), Inspector());
+        var service = new GuidedSetupService(Store(), Substitute.For<IConnectionChecker>(), Inspector(), new DatabaseSwitchGuard());
 
         var warning = Assert.Single(service.GetSettings().Warnings);
 
@@ -58,7 +58,7 @@ public sealed class PluginFolderInspectorTests : IDisposable
     public void GetSettings_DoesNotWarnForASingleFolder()
     {
         Directory.CreateDirectory(Path.Combine(_plugins, "PostgreSQL_1.0.0.0"));
-        var service = new GuidedSetupService(Store(), Substitute.For<IConnectionChecker>(), Inspector());
+        var service = new GuidedSetupService(Store(), Substitute.For<IConnectionChecker>(), Inspector(), new DatabaseSwitchGuard());
 
         Assert.Empty(service.GetSettings().Warnings);
     }

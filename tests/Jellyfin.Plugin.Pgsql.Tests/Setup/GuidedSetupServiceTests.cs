@@ -17,6 +17,7 @@ public class GuidedSetupServiceTests
     private readonly IDatabaseConfigurationStore _store = Substitute.For<IDatabaseConfigurationStore>();
     private readonly IConnectionChecker _checker = Substitute.For<IConnectionChecker>();
     private readonly IPluginFolderInspector _folders = Substitute.For<IPluginFolderInspector>();
+    private readonly DatabaseSwitchGuard _guard = new();
 
     public GuidedSetupServiceTests()
     {
@@ -57,6 +58,8 @@ public class GuidedSetupServiceTests
 
         Assert.Contains("empty", result.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("migrated", result.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Migrate to PostgreSQL", result.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("later version", result.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -352,7 +355,7 @@ public class GuidedSetupServiceTests
             CustomProviderOptions = new CustomDatabaseOptions { PluginName = "PostgreSQL", PluginAssembly = "Jellyfin.Plugin.Pgsql.dll", ConnectionString = "Host=db;Username=jf" },
         });
 
-    private GuidedSetupService Service() => new(_store, _checker, _folders);
+    private GuidedSetupService Service() => new(_store, _checker, _folders, _guard);
 
     private void Target(TargetState state, bool canCreate = true)
         => _checker.CheckAsync(Arg.Any<string>(), Arg.Any<System.Threading.CancellationToken>()).Returns(new ConnectionAssessment

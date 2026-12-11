@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Reflection;
 using System.Threading;
@@ -5,11 +6,13 @@ using System.Threading.Tasks;
 using Jellyfin.Database.Implementations.DbConfiguration;
 using Jellyfin.Plugin.Pgsql.Api;
 using Jellyfin.Plugin.Pgsql.Setup;
+using Jellyfin.Plugin.Pgsql.SqliteImport;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Controller;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Xunit;
 
@@ -33,7 +36,7 @@ public class PgsqlSetupControllerTests
             .Where(m => m.GetCustomAttributes().OfType<HttpMethodAttribute>().Any())
             .ToList();
 
-        Assert.Equal(4, actions.Count);
+        Assert.Equal(6, actions.Count);
         Assert.DoesNotContain(actions, m => m.GetCustomAttribute<AllowAnonymousAttribute>() != null);
     }
 
@@ -45,7 +48,8 @@ public class PgsqlSetupControllerTests
         store.Read().Returns(new DatabaseConfigurationOptions { DatabaseType = "Jellyfin-SQLite" });
         var systemManager = Substitute.For<ISystemManager>();
         var controller = new PgsqlSetupController(
-            new GuidedSetupService(store, Substitute.For<IConnectionChecker>(), Substitute.For<IPluginFolderInspector>()),
+            new GuidedSetupService(store, Substitute.For<IConnectionChecker>(), Substitute.For<IPluginFolderInspector>(), new DatabaseSwitchGuard()),
+            NoMigration(store, systemManager),
             systemManager);
 
         var result = controller.SwitchToSqlite();
@@ -114,6 +118,53 @@ public class PgsqlSetupControllerTests
         Assert.Contains(page.EmbeddedResourcePath, typeof(Plugin).Assembly.GetManifestResourceNames());
     }
 
+    [Fact]
+    public void Migrate_IsAPostAndItsStatusAGetUnderTheAuthorizedController()
+    {
+        var migrate = typeof(PgsqlSetupController).GetMethod(nameof(PgsqlSetupController.Migrate))!;
+        var status = typeof(PgsqlSetupController).GetMethod(nameof(PgsqlSetupController.GetMigrationStatus))!;
+
+        Assert.Equal("Migrate", migrate.GetCustomAttribute<HttpPostAttribute>()!.Template);
+        Assert.Equal("Migrate/Status", status.GetCustomAttribute<HttpGetAttribute>()!.Template);
+        Assert.Null(migrate.GetCustomAttribute<AllowAnonymousAttribute>());
+        Assert.Null(status.GetCustomAttribute<AllowAnonymousAttribute>());
+        Assert.Equal("Pgsql", typeof(PgsqlSetupController).GetCustomAttribute<RouteAttribute>()!.Template);
+    }
+
+    [Fact]
+    public async Task Migrate_StartsTheMigrationAndTheStatusRoutePassesItsStateThrough()
+    {
+        var store = Substitute.For<IDatabaseConfigurationStore>();
+        store.Read().Returns(new DatabaseConfigurationOptions { DatabaseType = "Jellyfin-SQLite" });
+        var migrator = Substitute.For<ISqliteToPostgreSqlMigrator>();
+        migrator.CheckAsync(Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(new MigrationPreflight(true, [], "x", "x"));
+        var release = new TaskCompletionSource<MigrationReport>();
+        migrator.MigrateAsync(Arg.Any<string>(), Arg.Any<IProgress<MigrationProgress>?>(), Arg.Any<CancellationToken>()).Returns(release.Task);
+        var folders = Substitute.For<IPluginFolderInspector>();
+        folders.FindProviderFolders().Returns([]);
+        var systemManager = Substitute.For<ISystemManager>();
+        var guard = new DatabaseSwitchGuard();
+        var setup = new GuidedSetupService(store, Substitute.For<IConnectionChecker>(), folders, guard);
+        var migration = new MigrationService(setup, migrator, store, guard, systemManager, NullLogger<MigrationService>.Instance);
+        var controller = new PgsqlSetupController(setup, migration, systemManager);
+
+        var started = await controller.Migrate(new ConnectionSettings { Host = "db", Username = "jf", Password = "pw" }, TestContext.Current.CancellationToken);
+
+        Assert.True(started.Value!.Started);
+        Assert.Equal(MigrationState.Running, controller.GetMigrationStatus().Value!.State);
+        release.SetResult(new MigrationReport([], TimeSpan.Zero));
+        await migration.Completion!;
+    }
+
+    private static MigrationService NoMigration(IDatabaseConfigurationStore store, ISystemManager systemManager, GuidedSetupService? setup = null)
+        => new(
+            setup ?? new GuidedSetupService(store, Substitute.For<IConnectionChecker>(), Substitute.For<IPluginFolderInspector>(), new DatabaseSwitchGuard()),
+            Substitute.For<ISqliteToPostgreSqlMigrator>(),
+            store,
+            new DatabaseSwitchGuard(),
+            systemManager,
+            NullLogger<MigrationService>.Instance);
+
     private static (PgsqlSetupController Controller, IDatabaseConfigurationStore Store, ISystemManager SystemManager) Create(TargetState target)
     {
         var store = Substitute.For<IDatabaseConfigurationStore>();
@@ -129,6 +180,7 @@ public class PgsqlSetupControllerTests
         var systemManager = Substitute.For<ISystemManager>();
         var folders = Substitute.For<IPluginFolderInspector>();
         folders.FindProviderFolders().Returns([]);
-        return (new PgsqlSetupController(new GuidedSetupService(store, checker, folders), systemManager), store, systemManager);
+        var setup = new GuidedSetupService(store, checker, folders, new DatabaseSwitchGuard());
+        return (new PgsqlSetupController(setup, NoMigration(store, systemManager, setup), systemManager), store, systemManager);
     }
 }

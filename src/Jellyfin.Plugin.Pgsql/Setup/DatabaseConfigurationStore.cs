@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Jellyfin.Database.Implementations.DbConfiguration;
 using Jellyfin.Plugin.Pgsql.Database;
@@ -23,11 +24,16 @@ public class DatabaseConfigurationStore(IServerConfigurationManager configuratio
     public bool IsServerSetUp => configurationManager.Configuration.IsStartupWizardCompleted;
 
     /// <inheritdoc />
-    public bool SqliteDatabaseExists => File.Exists(Path.Combine(applicationPaths.DataPath, "jellyfin.db"));
+    public string SqliteDatabasePath => Read().CustomProviderOptions?.Options
+        .FirstOrDefault(option => string.Equals(option.Key, "path", StringComparison.OrdinalIgnoreCase))?.Value
+        ?? Path.Combine(applicationPaths.DataPath, "jellyfin.db");
+
+    /// <inheritdoc />
+    public bool SqliteDatabaseExists => File.Exists(SqliteDatabasePath);
 
     /// <inheritdoc />
     public DateTime? SqliteLastModifiedUtc => SqliteDatabaseExists
-        ? File.GetLastWriteTimeUtc(Path.Combine(applicationPaths.DataPath, "jellyfin.db"))
+        ? File.GetLastWriteTimeUtc(SqliteDatabasePath)
         : null;
 
     private string PassfilePath => Path.Combine(applicationPaths.ConfigurationDirectoryPath, PassfileName);
@@ -68,9 +74,8 @@ public class DatabaseConfigurationStore(IServerConfigurationManager configuratio
         var existing = Read();
         var builder = new NpgsqlConnectionStringBuilder(connectionString);
 
-        // database.xml can be read by any signed-in user through the server API, so the password lives in a passfile.
-        // The new passfile is staged first and only moved into place once database.xml is saved, so a failure in
-        // between leaves the previous working pair.
+        // database.xml is readable by any signed-in user, so the password lives in a passfile, moved into place only
+        // after database.xml is saved so a failure leaves the previous working pair.
         string? staged = null;
         try
         {
@@ -137,8 +142,7 @@ public class DatabaseConfigurationStore(IServerConfigurationManager configuratio
                 DatabaseType = "Jellyfin-SQLite",
                 LockingBehavior = existing.LockingBehavior,
 
-                // Jellyfin only reads these for PLUGIN_PROVIDER (the SQLite provider looks at its own option keys only),
-                // so keeping them lets the page pre-fill the form when the user switches to PostgreSQL again.
+                // Ignored by the SQLite provider; kept so the page can pre-fill the form later.
                 CustomProviderOptions = existing.CustomProviderOptions,
             });
     }

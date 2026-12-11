@@ -15,6 +15,11 @@
     <PackageReference Include="Jellyfin.Model" />
     <PackageReference Include="Jellyfin.Database.Implementations" />
     <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Fixtures\jellyfin-12.4-sqlite-schema.sql" LogicalName="jellyfin-12.4-sqlite-schema.sql" />
   </ItemGroup>
 
   <ItemGroup>

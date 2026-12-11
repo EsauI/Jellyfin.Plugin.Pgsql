@@ -11,6 +11,9 @@ public interface IDatabaseConfigurationStore
     /// <summary>Gets a value indicating whether the server finished its first-run wizard.</summary>
     bool IsServerSetUp { get; }
 
+    /// <summary>Gets the path of the SQLite database file: the <c>path</c> option of <c>database.xml</c>, else <c>jellyfin.db</c> in the data directory.</summary>
+    string SqliteDatabasePath { get; }
+
     /// <summary>Gets a value indicating whether <c>jellyfin.db</c> exists.</summary>
     bool SqliteDatabaseExists { get; }
 

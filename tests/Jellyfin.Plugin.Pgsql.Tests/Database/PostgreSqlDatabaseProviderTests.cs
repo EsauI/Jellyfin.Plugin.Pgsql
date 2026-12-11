@@ -107,7 +107,7 @@ public class PostgreSqlDatabaseProviderTests
         var npgsql = builder.Options.Extensions.OfType<RelationalOptionsExtension>().Single();
         Assert.Contains("db.example", npgsql.ConnectionString, StringComparison.Ordinal);
         Assert.Contains("5433", npgsql.ConnectionString, StringComparison.Ordinal);
-        Assert.Equal(typeof(PostgreSqlDatabaseProvider).Assembly.GetName().Name, npgsql.MigrationsAssembly);
+        Assert.Same(typeof(PostgreSqlDatabaseProvider).Assembly, npgsql.MigrationsAssemblyObject);
     }
 
     [Fact]
