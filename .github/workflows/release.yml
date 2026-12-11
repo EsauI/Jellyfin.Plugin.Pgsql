@@ -55,6 +55,7 @@ jobs:
 
       - name: Package the plugin
         run: |
+          mkdir -p artifacts
           zip="$("$RUNNER_TEMP/jprm/bin/python" -c 'import jprm, os; print(jprm.package_plugin(".", build_cfg=jprm.get_config("."), version=os.environ["VERSION"], binary_path=os.environ["RUNNER_TEMP"] + "/publish", output="artifacts"))')"
           echo "ZIP=$zip" >> "$GITHUB_ENV"
 
