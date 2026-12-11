@@ -88,7 +88,7 @@ public sealed partial class PostgreSqlDatabaseProvider : IJellyfinDatabaseProvid
             connection.ConnectionString,
             npgsql => npgsql.MigrationsAssembly(typeof(PostgreSqlDatabaseProvider).Assembly));
         options.AddInterceptors(_restoreCompletion);
-        ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new CaseInsensitiveLikeExtension());
+        ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new SqliteQueryParityExtension());
 
         LogConnecting(connection.Host, connection.Port, connection.Database);
     }

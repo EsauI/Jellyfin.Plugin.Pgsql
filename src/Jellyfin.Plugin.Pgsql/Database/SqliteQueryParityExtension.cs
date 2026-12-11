@@ -1,19 +1,16 @@
 using System;
 using System.Collections.Generic;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Query;
-using Microsoft.EntityFrameworkCore.Query.SqlExpressions;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql.EntityFrameworkCore.PostgreSQL.Query;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Jellyfin.Plugin.Pgsql.Database;
 
 /// <summary>
-/// Registers <see cref="CaseInsensitiveLikeTranslatorPlugin"/> with the context's internal service provider.
+/// Registers the translators and SQL generator that give Jellyfin's SQLite-written queries SQLite's results on PostgreSQL.
 /// </summary>
-internal sealed class CaseInsensitiveLikeExtension : IDbContextOptionsExtension
+internal sealed class SqliteQueryParityExtension : IDbContextOptionsExtension
 {
     /// <inheritdoc/>
     public DbContextOptionsExtensionInfo Info => field ??= new ExtensionInfo(this);
@@ -21,8 +18,10 @@ internal sealed class CaseInsensitiveLikeExtension : IDbContextOptionsExtension
     /// <inheritdoc/>
     public void ApplyServices(IServiceCollection services)
     {
-        // Plugin translators are consulted before the provider's own, so this wins over Npgsql's case-sensitive LIKE.
+        // Plugin translators are consulted before the provider's own, so these win over Npgsql's.
         services.AddScoped<IMethodCallTranslatorPlugin, CaseInsensitiveLikeTranslatorPlugin>();
+        services.AddScoped<IAggregateMethodCallTranslatorPlugin, UuidMinMaxTranslatorPlugin>();
+        services.Replace(ServiceDescriptor.Singleton<IQuerySqlGeneratorFactory, SqliteParityQuerySqlGeneratorFactory>());
     }
 
     /// <inheritdoc/>
@@ -34,17 +33,17 @@ internal sealed class CaseInsensitiveLikeExtension : IDbContextOptionsExtension
     {
         public override bool IsDatabaseProvider => false;
 
-        public override string LogFragment => "using case-insensitive LIKE ";
+        public override string LogFragment => "using SQLite query parity ";
 
         // The extension has no state, so every instance yields the same services and shares one cached provider.
-        public override int GetServiceProviderHashCode() => typeof(CaseInsensitiveLikeExtension).GetHashCode();
+        public override int GetServiceProviderHashCode() => typeof(SqliteQueryParityExtension).GetHashCode();
 
         public override bool ShouldUseSameServiceProvider(DbContextOptionsExtensionInfo other) => other is ExtensionInfo;
 
         public override void PopulateDebugInfo(IDictionary<string, string> debugInfo)
         {
             ArgumentNullException.ThrowIfNull(debugInfo);
-            debugInfo["Pgsql:CaseInsensitiveLike"] = "1";
+            debugInfo["Pgsql:SqliteQueryParity"] = "1";
         }
     }
 }
