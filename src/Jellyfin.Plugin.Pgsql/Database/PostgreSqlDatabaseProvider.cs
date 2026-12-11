@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Jellyfin.Database.Implementations;
 using Jellyfin.Database.Implementations.DbConfiguration;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.Logging;
@@ -64,11 +65,11 @@ public sealed partial class PostgreSqlDatabaseProvider : IJellyfinDatabaseProvid
         NpgsqlConnectionStringBuilder connection;
         try
         {
-            connection = new NpgsqlConnectionStringBuilder(connectionString);
+            connection = UtcSession.Parse(connectionString);
         }
         catch (ArgumentException ex)
         {
-            // The inner exception is kept for diagnostics; the connection string itself is never echoed.
+            // The connection string is never echoed; it may hold the password.
             throw new InvalidOperationException("The configured value is not a valid PostgreSQL connection string. " + ConnectionStringHint, ex);
         }
 
@@ -87,10 +88,20 @@ public sealed partial class PostgreSqlDatabaseProvider : IJellyfinDatabaseProvid
         options.UseNpgsql(
             connection.ConnectionString,
             npgsql => npgsql.MigrationsAssembly(typeof(PostgreSqlDatabaseProvider).Assembly));
+
+        // The same warnings Jellyfin's SQLite provider ignores (SqliteDatabaseProvider.Initialise).
+        options.ConfigureWarnings(warnings => warnings
+            .Ignore(RelationalEventId.NonTransactionalMigrationOperationWarning)
+            .Ignore(RelationalEventId.MultipleCollectionIncludeWarning));
         options.AddInterceptors(_restoreCompletion);
         ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new SqliteQueryParityExtension());
 
         LogConnecting(connection.Host, connection.Port, connection.Database);
+        var replacedTimeZones = UtcSession.FindReplacedTimeZones(connectionString);
+        if (replacedTimeZones.Count > 0)
+        {
+            LogTimeZoneReplaced(string.Join("', '", replacedTimeZones));
+        }
     }
 
     /// <inheritdoc/>
@@ -265,6 +276,9 @@ public sealed partial class PostgreSqlDatabaseProvider : IJellyfinDatabaseProvid
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Using PostgreSQL database '{Database}' on {Host}:{Port}")]
     private partial void LogConnecting(string? host, int port, string? database);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The PostgreSQL session time zone was set to UTC instead of the configured '{TimeZone}' because Jellyfin stores dates in UTC")]
+    private partial void LogTimeZoneReplaced(string timeZone);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "PostgreSQL database optimised (VACUUM ANALYZE)")]
     private partial void LogOptimised();

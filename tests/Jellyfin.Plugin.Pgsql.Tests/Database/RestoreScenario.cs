@@ -62,7 +62,7 @@ internal static class RestoreScenario
     {
         await using var context = database.CreateContext();
         var tables = context.Model.GetEntityTypes().Select(entity => entity.GetTableName()!).Distinct().OrderBy(name => name, StringComparer.Ordinal).ToList();
-        var connection = new NpgsqlConnection(database.ConnectionString);
+        var connection = new NpgsqlConnection(Jellyfin.Plugin.Pgsql.Database.UtcSession.Parse(database.ConnectionString).ConnectionString);
         await using (connection)
         {
             await connection.OpenAsync(token);

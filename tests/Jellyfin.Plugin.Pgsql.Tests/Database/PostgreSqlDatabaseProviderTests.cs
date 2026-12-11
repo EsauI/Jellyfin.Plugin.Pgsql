@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
@@ -6,8 +7,10 @@ using System.Threading.Tasks;
 using Jellyfin.Database.Implementations.DbConfiguration;
 using Jellyfin.Plugin.Pgsql.Database;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Xunit;
@@ -111,6 +114,69 @@ public class PostgreSqlDatabaseProviderTests
     }
 
     [Fact]
+    public void Initialise_IgnoresTheWarningsJellyfinsSqliteProviderIgnores()
+    {
+        var provider = CreateProvider();
+        var builder = new DbContextOptionsBuilder();
+
+        provider.Initialise(builder, CreateConfiguration(ValidConnectionString));
+
+        var warnings = builder.Options.FindExtension<CoreOptionsExtension>()!.WarningsConfiguration;
+        Assert.Equal(WarningBehavior.Ignore, warnings.GetBehavior(RelationalEventId.NonTransactionalMigrationOperationWarning));
+        Assert.Equal(WarningBehavior.Ignore, warnings.GetBehavior(RelationalEventId.MultipleCollectionIncludeWarning));
+        Assert.Null(warnings.GetBehavior(CoreEventId.FirstWithoutOrderByAndFilterWarning));
+        Assert.Equal(WarningBehavior.Throw, warnings.GetBehavior(RelationalEventId.PendingModelChangesWarning));
+    }
+
+    [Theory]
+    [InlineData(ValidConnectionString)]
+    [InlineData(ValidConnectionString + ";Timezone=Europe/Madrid")]
+    public void Initialise_AnyConfiguredTimezone_PinsTheSessionTimeZoneToUtc(string connectionString)
+    {
+        var provider = CreateProvider();
+        var builder = new DbContextOptionsBuilder();
+
+        provider.Initialise(builder, CreateConfiguration(connectionString));
+
+        var configured = new NpgsqlConnectionStringBuilder(
+            builder.Options.Extensions.OfType<RelationalOptionsExtension>().Single().ConnectionString);
+        Assert.Equal("UTC", configured.Timezone);
+    }
+
+    [Theory]
+    [InlineData(";Timezone=Europe/Madrid", "Europe/Madrid")]
+    [InlineData(";Options=-c TimeZone=Asia/Tokyo", "Asia/Tokyo")]
+    [InlineData(";Options='-c timezone=Asia/Tokyo -c statement_timeout=0'", "Asia/Tokyo")]
+    public void Initialise_NonUtcTimeZone_WarnsOnceNamingOnlyTheReplacedZone(string timeZone, string zoneName)
+    {
+        var logger = new RecordingLogger();
+        var provider = new PostgreSqlDatabaseProvider(logger);
+
+        provider.Initialise(new DbContextOptionsBuilder(), CreateConfiguration(ValidConnectionString + timeZone));
+
+        var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning).Message;
+        Assert.Equal(
+            $"The PostgreSQL session time zone was set to UTC instead of the configured '{zoneName}' because Jellyfin stores dates in UTC",
+            warning);
+        Assert.DoesNotContain("s3cret-value", warning, StringComparison.Ordinal);
+        Assert.DoesNotContain("db.example", warning, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(";Timezone=UTC")]
+    [InlineData(";Timezone=utc;Options=-c TimeZone=Etc/UTC")]
+    public void Initialise_UtcOrNoTimeZone_LogsNoWarning(string timeZone)
+    {
+        var logger = new RecordingLogger();
+        var provider = new PostgreSqlDatabaseProvider(logger);
+
+        provider.Initialise(new DbContextOptionsBuilder(), CreateConfiguration(ValidConnectionString + timeZone));
+
+        Assert.DoesNotContain(logger.Entries, entry => entry.Level >= LogLevel.Warning);
+    }
+
+    [Fact]
     public void OnModelCreating_SetsNoDatabaseLevelCollation()
     {
         var model = BuildModel(CreateProvider());
@@ -158,6 +224,19 @@ public class PostgreSqlDatabaseProviderTests
         provider.Initialise(builder, CreateConfiguration(ValidConnectionString));
         using var context = new SampleContext(builder.Options, provider);
         return context.GetService<IDesignTimeModel>().Model;
+    }
+
+    private sealed class RecordingLogger : ILogger<PostgreSqlDatabaseProvider>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => Entries.Add((logLevel, formatter(state, exception)));
     }
 
     [SuppressMessage("Performance", "CA1812", Justification = "Only instantiated by EF Core.")]

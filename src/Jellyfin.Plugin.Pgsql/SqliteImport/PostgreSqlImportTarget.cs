@@ -35,7 +35,10 @@ internal sealed class PostgreSqlImportTarget : IAsyncDisposable
     public static async Task<PostgreSqlImportTarget> BeginAsync(string connectionString, CancellationToken cancellationToken)
     {
         // No command timeout: statements over millions of rows are bounded by the cancellation token instead.
-        var builder = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false, CommandTimeout = 0, Timeout = 15 };
+        var builder = UtcSession.Parse(connectionString);
+        builder.Pooling = false;
+        builder.CommandTimeout = 0;
+        builder.Timeout = 15;
         var connection = new NpgsqlConnection(builder.ConnectionString);
         try
         {

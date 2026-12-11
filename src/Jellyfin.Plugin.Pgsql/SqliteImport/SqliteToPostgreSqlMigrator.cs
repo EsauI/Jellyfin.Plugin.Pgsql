@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Plugin.Pgsql.Database;
 using Jellyfin.Plugin.Pgsql.Setup;
 using MediaBrowser.Common.Configuration;
 using Microsoft.Data.Sqlite;
@@ -107,7 +108,9 @@ public sealed partial class SqliteToPostgreSqlMigrator(
     /// <inheritdoc />
     public async Task RefreshStatisticsAsync(string connectionString, CancellationToken cancellationToken)
     {
-        var builder = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false, CommandTimeout = 0 };
+        var builder = UtcSession.Parse(connectionString);
+        builder.Pooling = false;
+        builder.CommandTimeout = 0;
         var connection = new NpgsqlConnection(builder.ConnectionString);
         await using (connection.ConfigureAwait(false))
         {
