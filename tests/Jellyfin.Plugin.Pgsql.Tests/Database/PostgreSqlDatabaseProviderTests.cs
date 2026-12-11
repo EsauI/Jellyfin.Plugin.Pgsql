@@ -176,6 +176,54 @@ public class PostgreSqlDatabaseProviderTests
         Assert.DoesNotContain(logger.Entries, entry => entry.Level >= LogLevel.Warning);
     }
 
+    [Theory]
+    [InlineData("", "-c jit=off")]
+    [InlineData(";Options=-c search_path=media", "-c search_path=media -c jit=off")]
+    [InlineData(";Options='-c jit=on -c statement_timeout=0'", "-c jit=on -c statement_timeout=0 -c jit=off")]
+    public void Initialise_AnyOptions_AppendsJitOffAfterTheConfiguredOptions(string options, string expected)
+    {
+        var provider = CreateProvider();
+        var builder = new DbContextOptionsBuilder();
+
+        provider.Initialise(builder, CreateConfiguration(ValidConnectionString + options));
+
+        var configured = new NpgsqlConnectionStringBuilder(
+            builder.Options.Extensions.OfType<RelationalOptionsExtension>().Single().ConnectionString);
+        Assert.Equal(expected, configured.Options);
+        Assert.Equal("UTC", configured.Timezone);
+    }
+
+    [Theory]
+    [InlineData(";Options=-c jit=on")]
+    [InlineData(";Options='--JIT=true -c statement_timeout=0'")]
+    public void Initialise_JitTurnedOn_WarnsOnceNamingOnlyTheSetting(string options)
+    {
+        var logger = new RecordingLogger();
+        var provider = new PostgreSqlDatabaseProvider(logger);
+
+        provider.Initialise(new DbContextOptionsBuilder(), CreateConfiguration(ValidConnectionString + options));
+
+        var warning = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Warning).Message;
+        Assert.Equal(
+            "The PostgreSQL setting 'jit' was turned off instead of the configured value because JIT compilation makes Jellyfin's large queries slow and memory-hungry",
+            warning);
+        Assert.DoesNotContain("s3cret-value", warning, StringComparison.Ordinal);
+        Assert.DoesNotContain("db.example", warning, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(";Options=-c jit=off")]
+    [InlineData(";Options='-c jit=false -c jit_above_cost=0'")]
+    public void Initialise_JitOffOrUnset_LogsNoWarning(string options)
+    {
+        var logger = new RecordingLogger();
+        var provider = new PostgreSqlDatabaseProvider(logger);
+
+        provider.Initialise(new DbContextOptionsBuilder(), CreateConfiguration(ValidConnectionString + options));
+
+        Assert.DoesNotContain(logger.Entries, entry => entry.Level >= LogLevel.Warning);
+    }
+
     [Fact]
     public void OnModelCreating_SetsNoDatabaseLevelCollation()
     {

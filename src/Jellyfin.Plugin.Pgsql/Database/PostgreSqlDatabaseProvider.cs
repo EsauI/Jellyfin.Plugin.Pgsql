@@ -65,7 +65,7 @@ public sealed partial class PostgreSqlDatabaseProvider : IJellyfinDatabaseProvid
         NpgsqlConnectionStringBuilder connection;
         try
         {
-            connection = UtcSession.Parse(connectionString);
+            connection = SessionSettings.Parse(connectionString);
         }
         catch (ArgumentException ex)
         {
@@ -97,10 +97,15 @@ public sealed partial class PostgreSqlDatabaseProvider : IJellyfinDatabaseProvid
         ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new SqliteQueryParityExtension());
 
         LogConnecting(connection.Host, connection.Port, connection.Database);
-        var replacedTimeZones = UtcSession.FindReplacedTimeZones(connectionString);
+        var replacedTimeZones = SessionSettings.FindReplacedTimeZones(connectionString);
         if (replacedTimeZones.Count > 0)
         {
             LogTimeZoneReplaced(string.Join("', '", replacedTimeZones));
+        }
+
+        if (SessionSettings.IsJitTurnedOn(connectionString))
+        {
+            LogJitTurnedOff();
         }
     }
 
@@ -279,6 +284,9 @@ public sealed partial class PostgreSqlDatabaseProvider : IJellyfinDatabaseProvid
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The PostgreSQL session time zone was set to UTC instead of the configured '{TimeZone}' because Jellyfin stores dates in UTC")]
     private partial void LogTimeZoneReplaced(string timeZone);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The PostgreSQL setting 'jit' was turned off instead of the configured value because JIT compilation makes Jellyfin's large queries slow and memory-hungry")]
+    private partial void LogJitTurnedOff();
 
     [LoggerMessage(Level = LogLevel.Information, Message = "PostgreSQL database optimised (VACUUM ANALYZE)")]
     private partial void LogOptimised();

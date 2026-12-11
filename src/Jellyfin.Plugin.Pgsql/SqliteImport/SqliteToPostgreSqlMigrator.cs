@@ -108,7 +108,7 @@ public sealed partial class SqliteToPostgreSqlMigrator(
     /// <inheritdoc />
     public async Task RefreshStatisticsAsync(string connectionString, CancellationToken cancellationToken)
     {
-        var builder = UtcSession.Parse(connectionString);
+        var builder = SessionSettings.Parse(connectionString);
         builder.Pooling = false;
         builder.CommandTimeout = 0;
         var connection = new NpgsqlConnection(builder.ConnectionString);

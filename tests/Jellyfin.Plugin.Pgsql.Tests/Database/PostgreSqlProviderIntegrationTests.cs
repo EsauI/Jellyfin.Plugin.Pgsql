@@ -190,7 +190,7 @@ public class PostgreSqlProviderIntegrationTests(PostgreSqlFixture fixture)
         var fresh = new TestDatabase(database.ConnectionString + ";Application Name=role-time-zone");
         await using var context = await fresh.CreatePooledFactory().CreateDbContextAsync(token);
 
-        Assert.Equal("UTC", await ShowTimeZoneAsync(context, token));
+        Assert.Equal("UTC", await ShowAsync(context, "TimeZone", token));
     }
 
     [Fact]
@@ -201,14 +201,42 @@ public class PostgreSqlProviderIntegrationTests(PostgreSqlFixture fixture)
         var database = new TestDatabase(empty.ConnectionString + ";Timezone=Europe/Madrid;Options=-c TimeZone=America/New_York");
         await using var context = database.CreateContext();
 
-        Assert.Equal("UTC", await ShowTimeZoneAsync(context, token));
+        Assert.Equal("UTC", await ShowAsync(context, "TimeZone", token));
     }
 
-    private static async Task<string?> ShowTimeZoneAsync(DbContext context, CancellationToken token)
+    [Fact]
+    public async Task ContextAndPooledFactory_DatabaseDefaultJitOn_SessionHasJitOff()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var database = await fixture.CreateEmptyDatabaseAsync();
+        await fixture.SetDatabaseDefaultAsync(database.DatabaseName, "jit", "on");
+
+        await using var context = database.CreateContext();
+        await using var pooled = await database.CreatePooledFactory().CreateDbContextAsync(token);
+
+        Assert.Equal("off", await ShowAsync(context, "jit", token));
+        Assert.Equal("off", await ShowAsync(pooled, "jit", token));
+    }
+
+    [Fact]
+    public async Task Context_ConfiguredOptions_ApplyAlongsideJitOffAndUtc()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var empty = await fixture.CreateEmptyDatabaseAsync();
+        var database = new TestDatabase(empty.ConnectionString + ";Options='-c jit=on -c search_path=media,public'");
+        await using var context = database.CreateContext();
+
+        Assert.Equal("off", await ShowAsync(context, "jit", token));
+        Assert.Equal("media,public", await ShowAsync(context, "search_path", token));
+        Assert.Equal("UTC", await ShowAsync(context, "TimeZone", token));
+    }
+
+    private static async Task<string?> ShowAsync(DbContext context, string setting, CancellationToken token)
     {
         await context.Database.OpenConnectionAsync(token);
         await using var show = context.Database.GetDbConnection().CreateCommand();
-        show.CommandText = "SHOW TimeZone";
+        show.CommandText = "SELECT current_setting(@setting)";
+        show.Parameters.Add(new NpgsqlParameter("setting", setting));
         return (string?)await show.ExecuteScalarAsync(token);
     }
 

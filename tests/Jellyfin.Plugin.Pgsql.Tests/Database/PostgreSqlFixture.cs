@@ -123,6 +123,21 @@ public sealed class PostgreSqlFixture : IAsyncLifetime
         return connection;
     }
 
+    /// <summary>
+    /// Sets a database-level default for a setting (<c>ALTER DATABASE … SET</c>), applied to sessions opened later.
+    /// </summary>
+    /// <param name="database">The database.</param>
+    /// <param name="setting">The setting name.</param>
+    /// <param name="value">The value, written as a quoted literal.</param>
+    /// <returns>A task that completes when the default is set.</returns>
+    public Task SetDatabaseDefaultAsync(string database, string setting, string value)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        ArgumentNullException.ThrowIfNull(setting);
+        ArgumentNullException.ThrowIfNull(value);
+        return ExecuteAsAdminAsync($"ALTER DATABASE {Quote(database)} SET {Quote(setting)} = '{value.Replace("'", "''", StringComparison.Ordinal)}'");
+    }
+
     private static string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
     private async Task ExecuteAsAdminAsync(string sql)
