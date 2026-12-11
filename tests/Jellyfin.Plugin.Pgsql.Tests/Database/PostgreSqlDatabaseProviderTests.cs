@@ -195,6 +195,9 @@ public class PostgreSqlDatabaseProviderTests
 
     [Theory]
     [InlineData(";Options=-c jit=on")]
+    [InlineData(";Options=-c jit=tr")]
+    [InlineData(";Options=-c jit=y")]
+    [InlineData(";Options=-c jit=1")]
     [InlineData(";Options='--JIT=true -c statement_timeout=0'")]
     public void Initialise_JitTurnedOn_WarnsOnceNamingOnlyTheSetting(string options)
     {
@@ -213,8 +216,16 @@ public class PostgreSqlDatabaseProviderTests
 
     [Theory]
     [InlineData(";Options=-c jit=off")]
+    [InlineData(";Options=-c jit=OF")]
+    [InlineData(";Options=-c jit=f")]
+    [InlineData(";Options=-c jit=fals")]
+    [InlineData(";Options=-c jit=n")]
+    [InlineData(";Options=-c jit=0")]
     [InlineData(";Options='-c jit=false -c jit_above_cost=0'")]
-    public void Initialise_JitOffOrUnset_LogsNoWarning(string options)
+    [InlineData(";Options=\"-c jit='on'\"")]
+    [InlineData(";Options=-c jit=o")]
+    [InlineData(";Options='-c jit=on -c jit=off'")]
+    public void Initialise_JitOffOrNotABoolean_LogsNoWarning(string options)
     {
         var logger = new RecordingLogger();
         var provider = new PostgreSqlDatabaseProvider(logger);

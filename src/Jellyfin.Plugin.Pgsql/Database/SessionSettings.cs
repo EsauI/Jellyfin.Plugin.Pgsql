@@ -56,17 +56,19 @@ internal static partial class SessionSettings
     }
 
     /// <summary>
-    /// Tells whether a connection string's <c>Options</c> (or <c>PGOPTIONS</c>) set <c>jit</c> to anything but off,
-    /// which <see cref="Parse"/> overrides.
+    /// Tells whether a connection string's <c>Options</c> (or <c>PGOPTIONS</c>) turn <c>jit</c> on, which
+    /// <see cref="Parse"/> overrides. Values PostgreSQL does not read as a boolean are not on: it rejects the connection.
     /// </summary>
     /// <param name="connectionString">The PostgreSQL connection string.</param>
-    /// <returns><see langword="true"/> when a <c>jit</c> value other than off is set.</returns>
+    /// <returns><see langword="true"/> when the last <c>jit</c> switch has a value PostgreSQL reads as true.</returns>
     /// <exception cref="ArgumentException">The connection string is not valid.</exception>
     public static bool IsJitTurnedOn(string connectionString)
     {
         var options = new NpgsqlConnectionStringBuilder(connectionString).Options ?? Environment.GetEnvironmentVariable("PGOPTIONS");
-        return options is not null
-            && OptionsJit().Matches(options).Any(match => !IsOff(match.Groups["value"].Value));
+
+        // PostgreSQL applies the switches in order, so the last one is the user's effective value.
+        var last = options is null ? null : OptionsJit().Matches(options).LastOrDefault();
+        return last is not null && IsTrue(last.Groups["value"].Value);
     }
 
     private static bool IsUtc(string zone)
@@ -74,13 +76,18 @@ internal static partial class SessionSettings
             || string.Equals(zone, Utc, StringComparison.OrdinalIgnoreCase)
             || string.Equals(zone, "Etc/UTC", StringComparison.OrdinalIgnoreCase);
 
-    // The usual false spellings PostgreSQL accepts for a boolean setting.
-    private static bool IsOff(string value)
-        => value.ToUpperInvariant() is "OFF" or "FALSE" or "NO" or "0" or "F" or "N";
+    // PostgreSQL's parse_bool_with_len (src/backend/utils/adt/bool.c): a case-insensitive prefix of true or yes,
+    // "on" (at least two letters, as "o" is ambiguous with "off"), or "1".
+    private static bool IsTrue(string value)
+        => value.Length > 0
+            && ("true".StartsWith(value, StringComparison.OrdinalIgnoreCase)
+                || "yes".StartsWith(value, StringComparison.OrdinalIgnoreCase)
+                || (value.Length >= 2 && "on".StartsWith(value, StringComparison.OrdinalIgnoreCase))
+                || value == "1");
 
     [GeneratedRegex(@"(?:-c\s*|--)timezone=(?<zone>[^\s'""]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OptionsTimeZone();
 
-    [GeneratedRegex(@"(?:-c\s*|--)jit=(?<value>[^\s'""]*)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:-c\s*|--)jit=(?<value>\S*)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OptionsJit();
 }
