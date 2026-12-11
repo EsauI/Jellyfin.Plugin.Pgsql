@@ -1,0 +1,73 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore Jellyfin.Plugin.Pgsql.slnx
+
+      - name: Build
+        run: dotnet build Jellyfin.Plugin.Pgsql.slnx --no-restore -nologo
+
+      - name: Test
+        run: dotnet test --solution Jellyfin.Plugin.Pgsql.slnx --no-build
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Set the version from the tag
+        run: echo "VERSION=${GITHUB_REF_NAME#v}.0" >> "$GITHUB_ENV"
+
+      - name: Install jprm
+        run: |
+          python3 -m venv "$RUNNER_TEMP/jprm"
+          "$RUNNER_TEMP/jprm/bin/pip" install --quiet jprm==1.1.0
+
+      - name: Publish the plugin
+        run: dotnet publish src/Jellyfin.Plugin.Pgsql/Jellyfin.Plugin.Pgsql.csproj -c Release -nologo -o "$RUNNER_TEMP/publish" -p:Version="$VERSION"
+
+      - name: Package the plugin
+        run: |
+          zip="$("$RUNNER_TEMP/jprm/bin/python" -c 'import jprm, os; print(jprm.package_plugin(".", build_cfg=jprm.get_config("."), version=os.environ["VERSION"], binary_path=os.environ["RUNNER_TEMP"] + "/publish", output="artifacts"))')"
+          echo "ZIP=$zip" >> "$GITHUB_ENV"
+
+      - name: Create the GitHub release
+        run: gh release create "$GITHUB_REF_NAME" "$ZIP" --verify-tag --generate-notes
+
+      - name: Add the version to the plugin manifest
+        run: |
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$(basename "$ZIP")"
+          git fetch origin main
+          git checkout -B main FETCH_HEAD
+          "$RUNNER_TEMP/jprm/bin/jprm" repo add --plugin-url "$url" "$PWD/manifest.json" "$ZIP"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "chore: add PostgreSQL $VERSION to the plugin manifest"
+          git push origin main
