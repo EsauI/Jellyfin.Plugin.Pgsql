@@ -32,13 +32,13 @@
                     <div id="pgsqlTestResult" style="margin: 1em 0;"></div>
                     <div>
                         <button is="emby-button" type="button" id="pgsqlTest" class="raised block"><span>Test connection</span></button>
-                        <button is="emby-button" type="submit" id="pgsqlApply" class="raised button-submit block"><span>Save &amp; restart</span></button>
+                        <button is="emby-button" type="submit" id="pgsqlApply" class="raised block"><span>Save &amp; restart</span></button>
                         <button is="emby-button" type="button" id="pgsqlSqlite" class="raised block"><span>Switch back to SQLite</span></button>
                     </div>
-                    <h2>Migrate from SQLite</h2>
+                    <h2>Migrate to PostgreSQL</h2>
                     <div class="fieldDescription">Copies the current SQLite data into the empty PostgreSQL database above, verifies the row count of every table, then switches Jellyfin to PostgreSQL and restarts it. Jellyfin keeps running on SQLite while the copy runs: changes made between the snapshot and the restart (watch history, new items, users, settings) are lost. If anything fails, Jellyfin stays on SQLite and jellyfin.db is not changed.</div>
                     <div>
-                        <button is="emby-button" type="button" id="pgsqlMigrate" class="raised block"><span>Migrate to PostgreSQL</span></button>
+                        <button is="emby-button" type="button" id="pgsqlMigrate" class="raised button-submit block"><span>Migrate to PostgreSQL</span></button>
                     </div>
                     <div id="pgsqlMigration" hidden>
                         <label for="pgsqlMigrationProgress" id="pgsqlMigrationLabel"></label>
