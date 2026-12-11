@@ -37,6 +37,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -60,7 +62,16 @@ jobs:
           echo "ZIP=$zip" >> "$GITHUB_ENV"
 
       - name: Create the GitHub release
-        run: gh release create "$GITHUB_REF_NAME" "$ZIP" --verify-tag --generate-notes
+        run: |
+          previous="$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" 2>/dev/null || true)"
+          git log --format=%s "${previous:+$previous..}$GITHUB_REF_NAME" | awk '
+            /^feat(\([^)]*\))?!?: / { sub(/^[^:]*: /, ""); features = features "- " $0 "\n" }
+            /^fix(\([^)]*\))?!?: / { sub(/^[^:]*: /, ""); fixes = fixes "- " $0 "\n" }
+            END {
+              if (features) printf "## Features\n\n%s\n", features
+              if (fixes) printf "## Fixes\n\n%s\n", fixes
+            }' > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" "$ZIP" --verify-tag --notes-file "$RUNNER_TEMP/notes.md"
 
       - name: Add the version to the plugin manifest
         run: |
