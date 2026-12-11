@@ -55,9 +55,9 @@ public class MigrationTests(PostgreSqlFixture fixture)
         await using var context = database.CreateContext();
         var history = context.GetService<IHistoryRepository>();
         await history.CreateIfNotExistsAsync(token);
-        foreach (var id in Jellyfin122CodeMigrations.SeededIds)
+        foreach (var id in Jellyfin124CodeMigrations.SeededIds)
         {
-            await context.Database.ExecuteSqlRawAsync(history.GetInsertScript(new HistoryRow(id, "12.2.0")), token);
+            await context.Database.ExecuteSqlRawAsync(history.GetInsertScript(new HistoryRow(id, "12.4.0")), token);
         }
 
         var pending = context.GetService<IMigrationsAssembly>().Migrations.Keys.Order(StringComparer.Ordinal).ToArray();
@@ -67,10 +67,10 @@ public class MigrationTests(PostgreSqlFixture fixture)
         }
 
         var applied = (await history.GetAppliedMigrationsAsync(token)).Select(row => row.MigrationId).ToArray();
-        Assert.All(Jellyfin122CodeMigrations.SeededIds, id => Assert.Contains(id, applied));
-        Assert.Equal(Jellyfin122CodeMigrations.SeededIds.Count + pending.Length, applied.Length);
+        Assert.All(Jellyfin124CodeMigrations.SeededIds, id => Assert.Contains(id, applied));
+        Assert.Equal(Jellyfin124CodeMigrations.SeededIds.Count + pending.Length, applied.Length);
         Assert.Equal(pending, applied.Where(id => id.EndsWith("_InitialCreate", StringComparison.Ordinal)).ToArray());
-        Assert.All(Jellyfin122CodeMigrations.SeededIds, id => Assert.True(string.CompareOrdinal(id, pending[0]) < 0));
+        Assert.All(Jellyfin124CodeMigrations.SeededIds, id => Assert.True(string.CompareOrdinal(id, pending[0]) < 0));
         Assert.Empty(await context.Database.GetPendingMigrationsAsync(token));
         Assert.True(await context.BaseItems.AnyAsync(item => item.Type == "PLACEHOLDER", token));
     }

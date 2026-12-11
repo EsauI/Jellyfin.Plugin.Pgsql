@@ -6,14 +6,14 @@ using System.Linq;
 namespace Jellyfin.Plugin.Pgsql.Tests.Database;
 
 /// <summary>
-/// The code migrations Jellyfin 12.2.0 records in the migration history of a fresh install before it applies any EF migration.
+/// The code migrations Jellyfin 12.4.0 records in the migration history of a fresh install before it applies any EF migration.
 /// </summary>
 /// <remarks>
-/// This list mirrors Jellyfin 12.2: every <c>[JellyfinMigration]</c> without <c>RunMigrationOnSetup</c>, seeded by
+/// This list mirrors Jellyfin 12.4: every <c>[JellyfinMigration]</c> without <c>RunMigrationOnSetup</c>, seeded by
 /// <c>JellyfinMigrationService.PrepareSystemForMigration</c>. Ids are built like <c>CodeMigration.BuildCodeMigrationId</c>
 /// (<c>Order</c> formatted as <c>yyyyMMddHHmmsss</c>, an underscore and the migration name).
 /// </remarks>
-internal static class Jellyfin122CodeMigrations
+internal static class Jellyfin124CodeMigrations
 {
     private static readonly (string Order, string Name)[] Migrations =
     [

@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Jellyfin.Plugin.Pgsql.Tests.Database;
 
 /// <summary>
-/// Reproduces what Jellyfin 12.2 <c>BackupService.RestoreBackupAsync</c> does to the database.
+/// Reproduces what Jellyfin 12.4 <c>BackupService.RestoreBackupAsync</c> does to the database.
 /// </summary>
 internal static class BackupServiceRestore
 {
