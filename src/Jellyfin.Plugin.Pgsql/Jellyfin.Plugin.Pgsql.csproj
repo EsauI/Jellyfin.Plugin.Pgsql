@@ -3,6 +3,7 @@
   <PropertyGroup>
     <RootNamespace>Jellyfin.Plugin.Pgsql</RootNamespace>
     <AssemblyName>Jellyfin.Plugin.Pgsql</AssemblyName>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,9 +16,7 @@
   </ItemGroup>
 
   <!--
-    Jellyfin loads this plugin into its own load context next to its own copy of EF Core. Shipping a second
-    copy makes the plugin's types (JellyfinDbContext constraints, IDesignTimeDbContextFactory) resolve against
-    different assemblies and fail with TypeLoadException. Compile against EF Core but never publish it.
+    Jellyfin ships its own EF Core; a second copy in the plugin causes TypeLoadException. Compile against it, never publish it.
   -->
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore" Publish="false" />
