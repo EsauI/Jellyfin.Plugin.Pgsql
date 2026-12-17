@@ -31,6 +31,13 @@ public sealed partial class PostgreSqlDatabaseProvider : IJellyfinDatabaseProvid
     private readonly PostgreSqlBackupService _backups;
     private NpgsqlConnectionStringBuilder? _connection;
 
+    static PostgreSqlDatabaseProvider()
+    {
+        // Jellyfin's SQLite database provider initializes SQLitePCL as a side effect; plugins that keep their own
+        // SQLite database (Playback Reporting) rely on it. With PostgreSQL nothing else does it.
+        SQLitePCL.Batteries_V2.Init();
+    }
+
     /// <summary>
     /// Initializes a new instance of the <see cref="PostgreSqlDatabaseProvider"/> class.
     /// </summary>

@@ -11,6 +11,7 @@
     <PackageReference Include="Jellyfin.Model" PrivateAssets="all" Publish="false" />
     <PackageReference Include="Jellyfin.Database.Implementations" PrivateAssets="all" Publish="false" />
     <PackageReference Include="Microsoft.Data.Sqlite" PrivateAssets="all" Publish="false" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" PrivateAssets="all" Publish="false" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
   </ItemGroup>
