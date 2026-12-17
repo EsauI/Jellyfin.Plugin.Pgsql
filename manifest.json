@@ -8,6 +8,14 @@
         "category": "Administration",
         "versions": [
             {
+                "version": "1.1.1.0",
+                "changelog": "See the GitHub release notes.\n",
+                "targetAbi": "12.4.0.0",
+                "sourceUrl": "https://github.com/EsauI/Jellyfin.Plugin.Pgsql/releases/download/v1.1.1/postgresql_1.1.1.0.zip",
+                "checksum": "e0f892c586f21690bbb7c7f1f53f36a9",
+                "timestamp": "2026-12-17T01:00:38Z"
+            },
+            {
                 "version": "1.1.0.0",
                 "changelog": "See the GitHub release notes.\n",
                 "targetAbi": "12.4.0.0",
